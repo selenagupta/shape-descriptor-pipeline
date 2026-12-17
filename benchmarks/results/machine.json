@@ -1,0 +1,7 @@
+{
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "python": "3.13.18",
+  "numpy": "2.2.6",
+  "scipy": "1.15.3",
+  "threads": 1
+}

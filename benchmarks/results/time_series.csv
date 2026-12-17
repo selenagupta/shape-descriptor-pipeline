@@ -1,0 +1,2 @@
+frames,pairs,vertices_per_frame_mean,points_per_frame,full_kdtree_total_s,coarse_grain_total_s,coarse_compare_total_s,max_abs_rel_error_pct,spearman
+10,45,49573.0,4000,8.929044012999839,5.988456296000095,0.3189312049998989,0.06931511345422692,0.9999999999999999
