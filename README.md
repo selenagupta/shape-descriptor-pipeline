@@ -1,11 +1,12 @@
 # shape-descriptor-pipeline
 
-Fast comparison of 3D surface meshes, such as the same cell segmented at consecutive time points of a 4D microscopy movie. Two parts:
+Fast comparison and description of 3D surface meshes, such as the same cell segmented at consecutive time points of a 4D microscopy movie. Three parts:
 
 - **Equal-area coarse-graining:** resample each surface to `k` points that each stand for the same surface area, so density no longer depends on the mesher.
 - **k-d tree nearest-neighbor search** (`scipy.spatial.cKDTree`) in place of brute-force pairwise distances.
+- **Spherical-harmonic shape descriptors:** a fixed-length coefficient vector per shape, fitted to the equal-area points.
 
-This is a clean re-implementation of an approach I used for 3D cell-shape comparison in microscopy data (Aug–Dec 2024). `data/pair_t1_1.stl` is one real time point from that work: two touching cells, 61,678 vertices, 123,348 triangles. Everything else runs on synthetic meshes. Spherical-harmonic shape descriptors are planned next.
+This is a clean re-implementation of an approach I used for 3D cell-shape comparison in microscopy data (Aug–Dec 2024). `data/pair_t1_1.stl` is one real time point from that work: two touching cells, 61,678 vertices, 123,348 triangles. Everything else runs on synthetic meshes.
 
 ## Problem
 
@@ -95,13 +96,34 @@ There are 10 synthetic frames of about 50k vertices each, giving 45 pairs.
   - For a single pair at this size, the k-d tree on the full mesh is faster.
 - **The distance metric matters more than the resolution.** At 4,000 points, point-to-plane stays within 2 % of the exact distance, while point-to-point is off by 76 %.
 
-## Validation (`tests/`, 22 tests, about 12 s)
+## Spherical-harmonic shape descriptors
+
+If every ray from a closed surface's centroid crosses the surface once (the surface is star-shaped), the surface is fully described by its radius as a function of direction, r(θ, φ). `fit_harmonics` expands r(θ, φ) in real spherical harmonics up to degree l_max. That gives (l_max + 1)² coefficients per shape, a fixed-length feature vector.
+
+- **Weights:** the fit is least squares over the sphere of directions. Each point is weighted by the solid angle its patch covers, area · cos(normal, ray) / r². The equal-area points and normals from `coarse_grain` give these weights directly, so the coefficients don't depend on tessellation. A test checks this: isotropic and 3x anisotropic voxels agree to within 0.5 % of c₀₀.
+- **Alignment:** each shape is rotated into its principal axes, with the long axis as the polar axis. Elongation then lands in c₂,₀, and coefficients can be compared across shapes. The power per degree, P_l = Σ_m c_lm², doesn't change under rotation and needs no alignment.
+- **Touching cells:** the faces where the two cells meet lie inside the pair and face its centroid, so about 4 % of the pair's area isn't star-shaped. `outer_envelope` drops every point within `contact_distance` of the other cell, using another k-d tree query. A distance of 0.8 removes 18 % of the area and leaves a star-shaped outer surface. Each cell on its own is star-shaped.
+
+![Input pair and its expansions at l ≤ 2, 4 and 10](docs/sh_reconstruction.png)
+
+![Coefficient shares for l ≤ 3, and RMS fit error vs degree](docs/sh_coefficients.png)
+
+Results on the pair's outer surface (8,000 points, `examples/spherical_harmonics.py`):
+
+- c₀₀ dominates the coefficient norm (share 0.97), giving a mean radius of 9.0.
+- Next come c₂,₀ (0.22, elongation) and c₂,₂ (0.09, a flattened cross-section).
+- l ≤ 2 already shows the waisted two-cell shape, with an RMS radius error of 0.87. At l ≤ 10 the error drops to 0.13.
+
+## Validation (`tests/`, 31 tests, about 20 s)
 
 - The k-d tree matches brute force: same indices on random points, and same distances on mesh vertices, where grid ties make indices ambiguous.
 - Patch areas are equal (CV < 2 %), they sum to the mesh area, and every point lies on the input surface.
 - Each cell gets points in proportion to its area.
 - Results don't depend on tessellation: the same shape meshed with isotropic and with 3x anisotropic voxels gives the same area-weighted second moments after coarse-graining. The raw vertex sets do not.
 - On the real mesh, the coarse distance at 4,000 points stays within 3 % of full resolution, and time-series rankings are preserved (Spearman > 0.99).
+- The spherical-harmonic basis is orthonormal (checked by Gauss–Legendre quadrature). A mesh built from known coefficients is recovered to within 0.2 % of c₀₀.
+- The power spectrum doesn't change under a random rotation, and neither do the aligned coefficients.
+- c₂,₀ grows steadily as the synthetic cell elongates.
 
 ## Usage
 
@@ -111,16 +133,22 @@ poetry run pytest
 poetry run python benchmarks/run_benchmarks.py     # about 2 min
 
 poetry run shape-compare a.stl b.stl --points 4000 --save-mat coarse.mat
+poetry run shape-harmonics data/pair_t1_1.stl --contact-distance 0.8 --l-max 3 --save-mat sh.mat
+poetry run shape-harmonics data/pair_t1_1.stl --per-cell
+poetry run python examples/spherical_harmonics.py  # figures above
 ```
 
-`--save-mat` writes the coarse points, areas and normals for MATLAB.
+`--save-mat` writes the coarse points, areas and normals, or the coefficients, for MATLAB.
 
 ```python
-from shape_descriptors import load_mesh, coarse_grain, shape_distance
+from shape_descriptors import coarse_grain, fit_harmonics, load_mesh, shape_distance
 
 a, b = load_mesh("t1.stl"), load_mesh("t2.stl")
 d = shape_distance(coarse_grain(a, 4000), coarse_grain(b, 4000))
 print(d.chamfer, d.hausdorff)
+
+fit = fit_harmonics(coarse_grain(a, 8000), l_max=3)
+print(fit.coefficients, fit.power_spectrum(), fit.rms_residual)
 ```
 
 Use `coarse_grain(mesh, area_per_point=0.4)` to fix the density instead of the count, so that larger cells get more points.
@@ -133,9 +161,12 @@ src/shape_descriptors/
   coarsen.py     equal-area coarse-graining
   neighbors.py   brute-force and k-d tree nearest neighbors
   compare.py     chamfer / Hausdorff shape distance
+  harmonics.py   spherical-harmonic fit, power spectrum, outer envelope of touching cells
   synthetic.py   marching-cubes test cells, smooth deformations
   cli.py         shape-compare
+  cli_harmonics.py  shape-harmonics
 benchmarks/      run_benchmarks.py and results/
+examples/        spherical_harmonics.py (figures)
 data/            pair_t1_1.stl
 ```
 
@@ -143,4 +174,5 @@ data/            pair_t1_1.stl
 
 - **Thin folds:** patches are cut by planes, so a patch can wrap a fold thinner than the patch size. Choose k so that patches are smaller than the thinnest feature.
 - **Hausdorff:** the max distance is more sensitive to resolution than the mean. Compute it at full resolution if it matters.
-- **Alignment:** only centroids are aligned. There is no rotational registration (ICP).
+- **Alignment for distances:** `shape_distance` only aligns centroids. There is no rotational registration (ICP).
+- **Star-shaped surfaces only:** the radial expansion needs every ray from the centroid to cross the surface once. `non_star_fraction` reports how much area breaks this. Strongly bent or branched shapes need a parametric expansion (SPHARM style) instead.

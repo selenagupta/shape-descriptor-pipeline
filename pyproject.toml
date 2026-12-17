@@ -1,18 +1,19 @@
 [project]
 name = "shape-descriptor-pipeline"
 version = "0.1.0"
-description = "Fast 3D surface-mesh shape comparison: equal-area coarse-graining and k-d tree nearest-neighbor search"
+description = "3D surface-mesh shape comparison and spherical-harmonic descriptors: equal-area coarse-graining, k-d tree nearest-neighbor search"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
-    "scipy>=1.11",
+    "scipy>=1.15",
     "scikit-image>=0.22",
     "trimesh>=4.0",
 ]
 
 [project.scripts]
 shape-compare = "shape_descriptors.cli:main"
+shape-harmonics = "shape_descriptors.cli_harmonics:main"
 
 [tool.poetry]
 packages = [{ include = "shape_descriptors", from = "src" }]
