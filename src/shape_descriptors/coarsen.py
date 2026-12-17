@@ -26,6 +26,7 @@ class CoarseSurface:
     points: np.ndarray  # (k, 3); each lies on the input surface
     areas: np.ndarray  # (k,) surface area each point represents; sums to the mesh area
     normals: np.ndarray  # (k, 3) unit normal of each patch (area-weighted)
+    component: np.ndarray  # (k,) index of the connected component (e.g. cell) each point is on
 
     @property
     def n_points(self) -> int:
@@ -65,7 +66,9 @@ def coarse_grain(
         raise ValueError(f"need at least one point per connected component ({len(parts)})")
     allotted = _apportion(k, part_area)
     pieces = [_coarse_grain_surface(p, n, elements_per_patch) for p, n in zip(parts, allotted)]
-    return CoarseSurface(*(np.concatenate(arrays) for arrays in zip(*pieces)))
+    points, areas, normals = (np.concatenate(arrays) for arrays in zip(*pieces))
+    component = np.repeat(np.arange(len(parts)), allotted)
+    return CoarseSurface(points, areas, normals, component)
 
 
 def _apportion(k: int, weights: np.ndarray) -> np.ndarray:
