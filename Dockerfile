@@ -6,15 +6,16 @@
 # WITH_BLENDER=1 adds Blender's Python module (bpy) and the libraries it needs,
 # for blender/render_harmonics.py (about 1 GB more):
 #   docker build --build-arg WITH_BLENDER=1 -t shape-descriptors:blender .
-FROM python:3.13-slim
+FROM python:3.13-slim-trixie
 
 ARG WITH_BLENDER=0
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     MPLBACKEND=Agg
 
 RUN if [ "$WITH_BLENDER" = 1 ]; then \
-      apt-get update && apt-get install -y --no-install-recommends libx11-6 libxrender1 libxxf86vm1 libxfixes3 \
-        libxi6 libxkbcommon0 libsm6 libgl1 libegl1 && rm -rf /var/lib/apt/lists/*; fi
+      apt-get update && apt-get install -y --no-install-recommends libx11-6 libxext6 libxrender1 libxxf86vm1 \
+        libxfixes3 libxi6 libxkbcommon0 libsm6 libice6 libxt6t64 libgl1 libglx0 libopengl0 libegl1 \
+      && rm -rf /var/lib/apt/lists/*; fi
 
 WORKDIR /app
 COPY pyproject.toml poetry.lock README.md ./
