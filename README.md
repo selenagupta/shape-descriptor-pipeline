@@ -114,7 +114,15 @@ Results on the pair's outer surface (8,000 points, `examples/spherical_harmonics
 - Next come c₂,₀ (0.22, elongation) and c₂,₂ (0.09, a flattened cross-section).
 - l ≤ 2 already shows the waisted two-cell shape, with an RMS radius error of 0.87. At l ≤ 10 the error drops to 0.13.
 
-## Validation (`tests/`, 31 tests, about 20 s)
+### Rendered in Blender (`blender/render_harmonics.py`)
+
+`shape-harmonics --meshes DIR` writes the input and its expansions as PLY meshes in the shape's principal-axis frame (long axis up), each expansion colored by its signed distance to the input surface: point-to-plane distance to the nearest of the fitted points, found with the k-d tree. `blender/render_harmonics.py` sets them side by side in Blender (Cycles, orthographic camera) with labels and a color bar.
+
+![The pair and its expansions at l ≤ 2, 4 and 10 in Blender, colored by distance to the input](docs/sh_blender.png)
+
+The mean distance to the input is 0.54 at l ≤ 2, 0.28 at l ≤ 4 and 0.08 at l ≤ 10. What remains at l ≤ 10 is mostly the crease where the two cells meet (the red line): the expansion bridges over it, since the points next to the contact are left out of the fit.
+
+## Validation (`tests/`, 34 tests, about 20 s)
 
 - The k-d tree matches brute force: same indices on random points, and same distances on mesh vertices, where grid ties make indices ambiguous.
 - Patch areas are equal (CV < 2 %), they sum to the mesh area, and every point lies on the input surface.
@@ -124,6 +132,7 @@ Results on the pair's outer surface (8,000 points, `examples/spherical_harmonics
 - The spherical-harmonic basis is orthonormal (checked by Gauss–Legendre quadrature). A mesh built from known coefficients is recovered to within 0.2 % of c₀₀.
 - The power spectrum doesn't change under a random rotation, and neither do the aligned coefficients.
 - c₂,₀ grows steadily as the synthetic cell elongates.
+- The mesh export's signed distance is +0.5 for a sphere 0.5 outside a sphere and −1.0 for one 1.0 inside, the color map is white at 0 and saturates at ±limit, and the meshes are written centered, long axis along z, with a color per vertex.
 
 ## Usage
 
@@ -136,7 +145,14 @@ poetry run shape-compare a.stl b.stl --points 4000 --save-mat coarse.mat
 poetry run shape-harmonics data/pair_t1_1.stl --contact-distance 0.8 --l-max 3 --save-mat sh.mat
 poetry run shape-harmonics data/pair_t1_1.stl --per-cell
 poetry run python examples/spherical_harmonics.py  # figures above
+
+# Blender render: meshes from shape-harmonics, then bpy (pip install bpy, or Blender's own Python)
+poetry run shape-harmonics data/pair_t1_1.stl --contact-distance 0.8 --l-max 10 --meshes out/sh
+python blender/render_harmonics.py out/sh/surface_meshes.json -o docs/sh_blender.png
+# or inside Blender: blender -b -P blender/render_harmonics.py -- out/sh/surface_meshes.json -o docs/sh_blender.png
 ```
+
+With Docker: `docker build -t shape-descriptors .`, then `docker run --rm -v "$PWD/data:/data" shape-descriptors shape-harmonics /data/pair_t1_1.stl --per-cell`. `--build-arg WITH_BLENDER=1` adds bpy for the render.
 
 `--save-mat` writes the coarse points, areas and normals, or the coefficients, for MATLAB.
 
@@ -165,6 +181,8 @@ src/shape_descriptors/
   synthetic.py   marching-cubes test cells, smooth deformations
   cli.py         shape-compare
   cli_harmonics.py  shape-harmonics
+  render_meshes.py  expansions as PLY meshes colored by distance, for Blender
+blender/         render_harmonics.py (Blender render of the expansions)
 benchmarks/      run_benchmarks.py and results/
 examples/        spherical_harmonics.py (figures)
 data/            pair_t1_1.stl

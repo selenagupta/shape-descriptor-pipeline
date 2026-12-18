@@ -21,6 +21,11 @@ def main(argv: list[str] | None = None) -> None:
                         help="for several touching components: drop points this close to another one "
                              "and fit the outer envelope")
     parser.add_argument("--save-mat", metavar="PATH", help="save coefficients for MATLAB")
+    parser.add_argument("--meshes", metavar="DIR",
+                        help="write the input and its expansions as PLY meshes, in the shape's principal-axis "
+                             "frame, colored by signed distance to the input (for blender/render_harmonics.py)")
+    parser.add_argument("--mesh-degrees", type=int, nargs="+", metavar="L",
+                        help="with --meshes: the degrees to write (default: 2, 4 and --l-max)")
     args = parser.parse_args(argv)
 
     surface = coarse_grain(load_mesh(args.mesh), args.points)
@@ -41,6 +46,16 @@ def main(argv: list[str] | None = None) -> None:
         for (l, m), c, share in zip(labels, fit.coefficients, fit.normalized_coefficients()):
             print(f"  c({l},{m:+d}) = {c:10.4f}   share {share:.3f}")
         print("  power per degree:", np.array2string(fit.power_spectrum(), precision=3))
+
+    if args.meshes:
+        from .render_meshes import write_meshes
+
+        degrees = sorted(set(args.mesh_degrees or [d for d in (2, 4) if d < args.l_max] + [args.l_max]))
+        mesh = load_mesh(args.mesh)
+        for name, target in targets.items():
+            info = write_meshes(mesh, target, degrees, args.meshes, name)
+            print(f"wrote {len(degrees) + 1} meshes for {name} to {args.meshes} "
+                  f"(colors: ±{info['color_range']} distance)")
 
     if args.save_mat:
         from scipy.io import savemat
